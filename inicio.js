@@ -59,6 +59,7 @@ PAGES.inicio = function () {
   html += FB('inicio', defs, cards.length, function () { render(); });
   html += '<div class="row" style="margin:-2px 0 12px"><button class="btn sm" data-sem="-7" aria-label="Semana anterior">' + icon('chevron-left') + '</button><b>Semana de ' + fmtD(mon) + ' a ' + fmtD(addD(mon, 5)) + '</b><button class="btn sm" data-sem="7" aria-label="Próxima semana">' + icon('chevron-right') + '</button>' + (iso(mon) !== iso(mondayOf(agora)) ? '<button class="btn sm ghost" data-sem="0">Esta semana</button>' : '') + (fora ? '<span class="small muted">Fora da vigência configurada (' + fmtD(vig.ini) + ' a ' + fmtD(vig.fim) + ') — exibindo a grade semanal de referência.</span>' : '') + '</div>';
   if (!cards.length) return html + '<div class="card"><div class="empty">Nenhum professor com esses filtros.</div></div>';
+  html += '<div class="legend" style="margin:0 0 10px">' + D.cfg.tipos.filter(function (t) { return D.W.some(function (w) { return w.tipo === t.cod; }); }).map(function (t) { return '<span><i style="background:' + esc(t.cor) + '"></i>' + esc(t.cod) + ' — ' + esc(t.nome) + '</span>'; }).join('') + '<span><i style="background:#e8f7ee;border:1px solid #b9e6cb"></i>Livre confirmado</span><span><i style="border:1px dashed #adb5bd"></i>Sem registro</span></div>';
   html += '<div class="pcards">' + cards.map(function (c) { return cardDocente(c, mon, hojeIso, agora); }).join('') + '</div>';
   return html;
 };
@@ -67,17 +68,34 @@ function cardDocente(c, mon, hojeIso, agora) {
   var pct = f.ini != null && f.fim > f.ini ? Math.max(0, Math.min(100, Math.round((nowM - f.ini) / (f.fim - f.ini) * 100))) : null;
   var hojeChip = st.w ? (st.w.rotulo || st.w.tipo) : st.its.length ? st.its[0].rotulo : (st.k === 'fer' ? 'Não letivo' : 'Sem aula');
   var corChip = st.w ? tipoInfo(st.w.tipo).cor : st.its.length ? tipoInfo(st.its[0].tipo).cor : '#6c757d';
-  var semana = '';
-  for (var i = 0; i < 6; i++) {
-    var dd = addD(mon, i), r = diaDoDocente(d.id, dd, D), fx = faixa(r.itens), ehHoje = iso(dd) === hojeIso;
-    var tipos = uniq(r.itens.map(function (w) { return w.tipo; })).slice(0, 2), txt = r.fer ? 'Feriado' : txtFaixa(fx);
-    semana += '<button class="wd' + (ehHoje ? ' hoje' : '') + (r.fer ? ' fer' : '') + (!r.itens.length && !r.fer ? ' vaz' : '') + '" data-wd="' + esc(d.id) + '|' + iso(dd) + '" title="' + esc(DIAS[i] + ' ' + fmtD(dd) + ': ' + (r.fer ? r.fer.nome : r.itens.length ? r.itens.map(function (w) { return w.rotulo + ' (' + PERN[w.per] + ')'; }).join(', ') : 'sem ocupação registrada')) + '"><span class="wl">' + ['2ª', '3ª', '4ª', '5ª', '6ª', 'SÁB'][i] + '</span><span class="wp">' + esc(txt || '—') + '</span><span class="wt">' + (tipos.length ? tipos.map(function (t) { return '<em style="color:' + esc(tipoInfo(t).cor) + ';border-color:' + esc(tipoInfo(t).cor) + '55">' + esc(t) + '</em>'; }).join('') : '<em class="none">' + (r.fer ? '—' : 'Livre?') + '</em>') + '</span></button>';
-  }
+  var dias = [], tem = { M: 0, T: 0, N: 0 }, disp = D.disp[d.id] || {};
+  for (var i = 0; i < 6; i++) { var dd = addD(mon, i), r = diaDoDocente(d.id, dd, D); r.dd = dd; r.i = i; r.hoje = iso(dd) === hojeIso; r.itens.forEach(function (w) { tem[w.per] = 1; }); dias.push(r); }
+  var pers = PERS.filter(function (p) { return tem[p[0]]; }); if (!pers.length) pers = PERS.slice(0, 2);
+  var semana = '<div class="wk" style="grid-template-columns:54px repeat(6,minmax(0,1fr))"><div></div>' + dias.map(function (r) {
+    return '<button class="wkh' + (r.hoje ? ' hoje' : '') + (r.fer ? ' fer' : '') + '" data-wd="' + esc(d.id) + '|' + iso(r.dd) + '"><b>' + ['2ª', '3ª', '4ª', '5ª', '6ª', 'Sáb'][r.i] + '</b><span>' + fmtD(r.dd).slice(0, 5) + '</span></button>';
+  }).join('');
+  pers.forEach(function (p) {
+    semana += '<div class="wkp">' + p[1] + '</div>';
+    dias.forEach(function (r) {
+      var its = r.itens.filter(function (w) { return w.per === p[0]; }), cls = 'wkc' + (r.hoje ? ' hoje' : '');
+      if (r.fer) return semana += '<button class="' + cls + ' fer" data-wd="' + esc(d.id) + '|' + iso(r.dd) + '" title="' + esc(r.fer.nome) + '"><span class="wkf">Feriado</span></button>';
+      if (!its.length) {
+        var l = 0; for (var a = 1; a <= 5; a++) if (disp[r.i + '-' + p[0] + '-' + a] === 'L') l++;
+        return semana += '<button class="' + cls + ' vaz' + (l ? ' liv' : '') + '" data-wd="' + esc(d.id) + '|' + iso(r.dd) + '" title="' + (l ? 'Livre confirmado' : 'Sem ocupação registrada') + '">' + (l ? '<span class="wkl">Livre</span>' : '') + '</button>';
+      }
+      semana += '<button class="' + cls + '" data-wd="' + esc(d.id) + '|' + iso(r.dd) + '">' + its.slice(0, 2).map(function (w) {
+        var c = tipoInfo(w.tipo).cor, nome = w.uc && w.src === 'HORÁRIO' ? w.uc + ' ' + (w.turma || '') : (w.rotulo || w.tipo);
+        var hr = w.ti != null ? hcurta(w.ti) + '–' + hcurta(w.tf) : (w.aIni != null ? (w.aIni === 1 && w.aFim === 5 ? 'turno todo' : w.aIni + 'ª–' + w.aFim + 'ª') : '');
+        return '<span class="wkb" style="--c:' + esc(c) + '" title="' + esc((w.rotulo || '') + (w.uc ? ' · ' + w.uc : '') + ' · ' + PERN[w.per] + ' ' + hr + (w.sala ? ' · ' + w.sala : '')) + '"><b>' + esc(nome) + '</b><i>' + esc(hr) + '</i></span>';
+      }).join('') + (its.length > 2 ? '<span class="wkm">+' + (its.length - 2) + '</span>' : '') + '</button>';
+    });
+  });
+  semana += '</div>';
   return '<article class="pc ' + st.k + '">' +
     '<div class="pc-hd"><button class="pav" data-perfil="' + esc(d.id) + '" aria-label="Abrir ' + esc(d.nome) + '">' + esc(initials(d.nome).toUpperCase()) + '<span class="pdot"></span></button><div class="pc-id"><h3 data-perfil="' + esc(d.id) + '">' + esc(curto(d.nome)) + '</h3><div class="row" style="gap:8px"><span class="pchip" style="--c:' + esc(corChip) + '">' + esc(hojeChip) + ' <small>Hoje</small></span><span class="small muted">' + esc(d.provisorio ? 'Nome a conciliar' : d.area || c.mods.join(' · ') || 'Sem modalidade') + '</span></div></div><button class="ibtn" data-perfil="' + esc(d.id) + '" aria-label="Editar ' + esc(d.nome) + '">' + icon('pencil') + '</button></div>' +
     '<div class="pnow ' + st.k + '"><i class="pnd"></i><div class="pnt"><b>' + esc(st.t) + '</b><span>' + esc(st.s) + '</span></div>' + (f.ini != null || f.semPers.length ? '<div class="ppill">' + esc(f.ini != null ? hhmm(f.ini) + ' - ' + hhmm(f.fim) : f.semPers.map(function (p) { return PERN[p]; }).join('/')) + '</div>' : '') + '</div>' +
     (pct != null ? '<div class="pprog"><div class="row small"><span>Início: ' + hhmm(f.ini) + '</span><b>' + pct + '% cumprido</b><span>Fim: ' + hhmm(f.fim) + '</span></div><div class="pbar"><i style="width:' + pct + '%"></i></div></div>' : '<div class="pprog"><div class="row small muted"><span>' + (st.its.length ? 'Horários do turno não configurados — sem barra de progresso' : 'Sem expediente registrado hoje') + '</span></div><div class="pbar"><i style="width:0"></i></div></div>') +
-    '<div class="pweek">' + semana + '</div>' +
+    semana +
     '<div class="pfoot small muted"><span>' + c.carga.aulas + ' aulas/semana' + (c.carga.mins ? ' · ' + fmtH(c.carga.mins) : '') + '</span><span>' + D.habDoc(d.id).length + ' UCs habilitadas</span></div></article>';
 }
 PAGES.inicio.after = function (el) {

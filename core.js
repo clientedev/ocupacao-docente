@@ -399,7 +399,7 @@ function mountCharts(root) {
     var id = el.dataset.chart, C = CHARTS[id]; if (!C) return; var d = C.fn();
     if (C.view === 't') { $('.ctab', el).innerHTML = table([{ t: 'Categoria', k: 'l' }].concat(d.datasets.map(function (s, i) { return { t: s.label || 'Valor', num: 1, v: function (r) { return r.v[i]; } }; })), d.labels.map(function (l, i) { return { l: l, v: d.datasets.map(function (s) { return s.data[i]; }), i: i }; }), { id: 'ct' + id, click: !!C.opt.onClick, key: function (r) { return r.i; } }); return; }
     if (!window.Chart) return;
-    var dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+    var dark = false; // sistema sempre em modo claro
     var ink = dark ? '#c9d3e6' : '#3b4760', grid = dark ? 'rgba(255,255,255,.07)' : 'rgba(10,30,70,.07)';
     var t = C.type === 'area' ? 'line' : C.type, pal = ['#333333', '#e30613', '#1f5fbf', '#0f8a7e', '#c2550c', '#7a7a7a', '#7048a8', '#a86a00', '#640c10', '#178a4c'];
     var ds = d.datasets.map(function (s, i) { var col = s.color || (t === 'doughnut' ? d.labels.map(function (_, j) { return (d.colors && d.colors[j]) || pal[j % pal.length]; }) : pal[i % pal.length]); return Object.assign({ borderWidth: t === 'doughnut' ? 1 : 2, backgroundColor: t === 'line' ? (C.type === 'area' ? col + '33' : col) : (t === 'bar' && d.colors && d.datasets.length === 1 ? d.colors : col), borderColor: t === 'doughnut' ? (dark ? '#111a2c' : '#fff') : col, fill: C.type === 'area', tension: .3, borderRadius: t === 'bar' ? 4 : 0, maxBarThickness: 38 }, s); });
